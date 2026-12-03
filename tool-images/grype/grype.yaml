@@ -12,3 +12,120 @@ ignore:
       contrib/infback9 only (the Deflate64 decoder), which isn't built into
       libz; nginx uses the deflate/inflate stream functions; apk-tools never
       runs. Owner decision 2026-11-13.
+  - vulnerability: CVE-2026-140044
+    package:
+      name: busybox
+      version: 1.37.0-r31
+      type: apk
+    reason: >-
+      Alpine's OpenRC init script for busybox httpd only (package
+      busybox-extras-openrc, not installed); no OpenRC, and this busybox has
+      no httpd applet. Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-140044
+    package:
+      name: busybox-binsh
+      version: 1.37.0-r31
+      type: apk
+    reason: >-
+      Alpine's OpenRC init script for busybox httpd only (package
+      busybox-extras-openrc, not installed); no OpenRC, and this busybox has
+      no httpd applet. Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-140044
+    package:
+      name: ssl_client
+      version: 1.37.0-r31
+      type: apk
+    reason: >-
+      Alpine's OpenRC init script for busybox httpd only (package
+      busybox-extras-openrc, not installed); no OpenRC, and this busybox has
+      no httpd applet. Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-107493
+    package:
+      name: libcrypto3
+      version: 3.5.9-r1
+      type: apk
+    reason: >-
+      PEM_X509_INFO_read_bio_ex() and its siblings with a caller-supplied
+      stack only; nginx doesn't call them, and serves plain HTTP: no TLS in
+      use. Rated Low by OpenSSL. Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-107493
+    package:
+      name: libssl3
+      version: 3.5.9-r1
+      type: apk
+    reason: >-
+      PEM_X509_INFO_read_bio_ex() and its siblings with a caller-supplied
+      stack only; nginx doesn't call them, and serves plain HTTP: no TLS in
+      use. Rated Low by OpenSSL. Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-107494
+    package:
+      name: libcrypto3
+      version: 3.5.9-r1
+      type: apk
+    reason: >-
+      OpenSSL's own QUIC stack only; nginx has its own QUIC code, and
+      serves plain HTTP: no TLS or QUIC in use. Rated Low by OpenSSL.
+      Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-107494
+    package:
+      name: libssl3
+      version: 3.5.9-r1
+      type: apk
+    reason: >-
+      OpenSSL's own QUIC stack only; nginx has its own QUIC code, and
+      serves plain HTTP: no TLS or QUIC in use. Rated Low by OpenSSL.
+      Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-121482
+    package:
+      name: libcrypto3
+      version: 3.5.9-r1
+      type: apk
+    reason: >-
+      CMS_verify() / PKCS7_verify() with CRL checking only; nginx doesn't
+      call the CMS or PKCS#7 functions, and serves plain HTTP: no TLS in
+      use. Rated Low by OpenSSL. Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-121482
+    package:
+      name: libssl3
+      version: 3.5.9-r1
+      type: apk
+    reason: >-
+      CMS_verify() / PKCS7_verify() with CRL checking only; nginx doesn't
+      call the CMS or PKCS#7 functions, and serves plain HTTP: no TLS in
+      use. Rated Low by OpenSSL. Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-124709
+    package:
+      name: libcrypto3
+      version: 3.5.9-r1
+      type: apk
+    reason: >-
+      OpenSSL's own QUIC server only; nginx has its own QUIC code, and
+      serves plain HTTP: no TLS or QUIC in use. Rated Low by OpenSSL.
+      Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-124709
+    package:
+      name: libssl3
+      version: 3.5.9-r1
+      type: apk
+    reason: >-
+      OpenSSL's own QUIC server only; nginx has its own QUIC code, and
+      serves plain HTTP: no TLS or QUIC in use. Rated Low by OpenSSL.
+      Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-84786
+    package:
+      name: libcrypto3
+      version: 3.5.9-r1
+      type: apk
+    reason: >-
+      DANE-enabled TLS clients only; nginx doesn't call the DANE
+      functions, and nothing here makes TLS connections. Rated Low by
+      OpenSSL. Owner decision 2026-12-03.
+  - vulnerability: CVE-2026-84786
+    package:
+      name: libssl3
+      version: 3.5.9-r1
+      type: apk
+    reason: >-
+      DANE-enabled TLS clients only; nginx doesn't call the DANE
+      functions, and nothing here makes TLS connections. Rated Low by
+      OpenSSL. Owner decision 2026-12-03.

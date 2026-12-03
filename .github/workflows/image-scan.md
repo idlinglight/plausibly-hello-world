@@ -49,13 +49,17 @@ ignore rules (`tool-images/grype/grype.yaml`, analysis in
 its reason.
 
 A newer upstream digest doesn't have to carry the fix. "Fixable" means
-Alpine's package repository has a fixed version. The nginx image has the
-packages of the `alpine` image it was built on (observed 2026-11-13), so
-the fix reaches it only after Alpine publishes a new image and nginx
-rebuilds on that. Seen on 2026-11-13 with zlib 1.4-r0: in Alpine 3.24's
-repository since 2026-11-06, in neither upstream's 2026-11-12 build nor
-`alpine:3.24`. It was answered with an ignore rule, as the finding didn't
-apply.
+Alpine's package repository has a fixed version. For the packages the
+`alpine` image itself brings (zlib, busybox), the nginx image has that
+image's versions (observed 2026-11-13), so the fix reaches it only after
+Alpine publishes a new image and nginx rebuilds on that. Seen on
+2026-11-13 with zlib 1.4-r0: in Alpine 3.24's repository since
+2026-11-06, in neither upstream's 2026-11-12 build nor `alpine:3.24`. It
+was answered with an ignore rule, as the finding didn't apply. OpenSSL is
+different: upstream's 2026-11-23 build had 3.5.9-r1, in the repository
+since 2026-11-18, while `alpine:3.24` (built 2026-11-05) still had
+3.5.9-r0 on 2026-12-03. So an OpenSSL fix can come with upstream's next
+build after it reaches the repository.
 
 So when the gate fails and a base tag has a newer digest upstream than the
 Dockerfiles pin, the scan pulls that digest (linux/amd64) and scans it
