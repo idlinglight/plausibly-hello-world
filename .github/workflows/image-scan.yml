@@ -12,6 +12,10 @@ on:
         description: Tag to scan in every image
         default: latest
         type: string
+      notify:
+        description: Open or update the bump issue, as the scheduled run does
+        default: false
+        type: boolean
   # A change to this file, the scanner pin or its rules: scan :latest, else
   # sha-<PR head short7> (a test tag of the PR's branch), before merging.
   pull_request:
@@ -202,6 +206,8 @@ jobs:
     permissions:
       contents: read
       packages: read
+    outputs:
+      bump: ${{ steps.report.outputs.bump }}
     env:
       IMAGES: ${{ needs.discover.outputs.images }}
       BASES: ${{ needs.base-age.outputs.bases }}
@@ -401,15 +407,16 @@ jobs:
             fi
           done 3< <(jq -r '.[] | select(.status == "found") | .image' "$s/targets.json")
 
-          # Would a base bump fix it? Where an image fails the gate and its
-          # base's line has a newer digest upstream than the Dockerfile pins,
-          # scan that base too: scan/base-checks.json gets, per base tag,
-          # the gate findings of the newer digest as [vulnerability, package]
-          # (for the base hint). A base that can't be pulled or scanned is
-          # recorded as "failed".
+          # Would a base bump fix it? Where an image has a fixable finding
+          # and its base's line has a newer digest upstream than the
+          # Dockerfile pins, scan that base too: scan/base-checks.json gets,
+          # per base tag, the fixable findings of the newer digest and those
+          # of them in the gate, as [vulnerability, package] (for the base
+          # hint and the bump issue). A base that can't be pulled or scanned
+          # is recorded as "failed".
           mapfile -t newer < <(
             jq -r '.[] | select(.status == "found") | .image' "$s/targets.json" | while IFS= read -r image; do
-              if jq -e "$JQ_DEFS"'any(.matches[] | slim; gate)' "$s/images/$image.json" > /dev/null; then
+              if jq -e "$JQ_DEFS"'any(.matches[] | slim; fixable)' "$s/images/$image.json" > /dev/null; then
                 jq -r --arg i "$image" --argjson b "${BASES:-null}" '
                   .[] | select(.image == $i) | .base_tag as $t | ($b[$t] // {}) as $u
                   | select(($u.upstream // "") != "" and $u.upstream != .base_pin and ($u.amd64 // "") != "")
@@ -419,25 +426,27 @@ jobs:
           checks='{}'; k=0
           for line in "${newer[@]}"; do
             tag=${line%%$'\t'*}; amd64=${line#*$'\t'}; k=$((k + 1))
-            st=failed; found='[]'
+            st=failed; found='[]'; fx='[]'
             if docker pull -q "${tag%:*}@$amd64" \
               && docker tag "${tag%:*}@$amd64" "scan-target/base-$k:amd64" \
               && docker save -o "$s/base-$k.tar" "scan-target/base-$k:amd64" \
               && scan "$s/base-$k.tar" "$s/base-$k.json" \
-              && found=$(jq -c "$JQ_DEFS"'[.matches[] | slim | select(gate) | [.id, .name]] | unique' "$s/base-$k.json"); then
+              && found=$(jq -c "$JQ_DEFS"'[.matches[] | slim | select(gate) | [.id, .name]] | unique' "$s/base-$k.json") \
+              && fx=$(jq -c "$JQ_DEFS"'[.matches[] | slim | select(fixable) | [.id, .name]] | unique' "$s/base-$k.json"); then
               st=scanned
             else
-              found='[]'
+              found='[]'; fx='[]'
               echo "::warning title=Newer base not scanned::$tag@$amd64 could not be pulled or scanned: the base hint can't say whether a bump would help"
             fi
             echo "newer base $tag@$amd64: $st"
-            checks=$(jq -c --arg t "$tag" --arg st "$st" --argjson g "$found" '.[$t] = {status: $st, gate: $g}' <<<"$checks")
+            checks=$(jq -c --arg t "$tag" --arg st "$st" --argjson g "$found" --argjson f "$fx" '.[$t] = {status: $st, gate: $g, fixable: $f}' <<<"$checks")
           done
           printf '%s\n' "$checks" > "$s/base-checks.json"
 
       # Also after a failed Pull or Scan step: an image that was found but
       # has no scan result is listed as not scanned, and fails the run.
-      - name: Report
+      - id: report
+        name: Report
         if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
         run: |
           set -euo pipefail
@@ -487,7 +496,11 @@ jobs:
           # newer one the Scan step scanned, whether it would pass the
           # gate: which of these images' gate findings it still has (same
           # vulnerability and package, at any version) and how many others.
+          # bumps: per base whose newer build was scanned and no longer has
+          # some of these images' fixable findings (any severity), those
+          # findings: the step's output `bump`, for the notify job.
           hints=()
+          bumps='[]'
           while IFS=$'\t' read -r base_tag base_pin; do
             info=$(jq -c --arg t "$base_tag" '.[$t] // {}' <<<"${BASES:-null}" 2>/dev/null || echo '{}')
             upstream=$(jq -r '.upstream // ""' <<<"$info")
@@ -512,7 +525,22 @@ jobs:
                 | ($c[0][$t] // {}) as $k
                 | ($k.gate // []) as $b
                 | [($g | length), ($k.status // "none"), ([$g[] | select(IN($b[]))] | length), ([$b[] | select(IN($g[]) | not)] | length)] | @tsv' "$s/all.json")
-              if [ "$g" -eq 0 ]; then
+              fixed=$(jq -c --arg t "$base_tag" --arg p "$base_pin" --slurpfile c "$s/base-checks.json" "$JQ_DEFS"'
+                ($c[0][$t] // {}) as $k
+                | if ($k.status // "") != "scanned" then [] else
+                    [.[] | select(has("matches") and .base_tag == $t and .base_pin == $p) | .matches[] | select(fixable)]
+                    | unique_by([.id, .name])
+                    | map(select([.id, .name] | IN(($k.fixable // [])[]) | not))
+                    | sort_by((.severity | rank), .name, .id)
+                  end' "$s/all.json")
+              nfixed=$(jq length <<<"$fixed")
+              if [ "$nfixed" -gt 0 ]; then
+                bumps=$(jq -c --arg l "$line" --arg t "$base_tag" --arg u "$upstream" --arg b "$built" --argjson r "$release" --argjson f "$fixed" \
+                  '. + [{line: $l, pinned: $t, upstream: $u, built: $b, release: $r, fixed: $f}]' <<<"$bumps")
+              fi
+              if [ "$g" -eq 0 ] && [ "$nfixed" -gt 0 ]; then
+                hint+=", which no longer has $nfixed of these images' fixable $(plural "$nfixed" finding) (below HIGH) — merge Dependabot's bump or bump by hand"
+              elif [ "$g" -eq 0 ]; then
                 hint+=" — expect a Dependabot bump (after its cooldown)"
               elif [ "$check" != scanned ]; then
                 hint+=" — it was not scanned here: check its package versions before bumping by hand (image-scan.md, \"When it fails\")"
@@ -531,6 +559,7 @@ jobs:
             fi
             hints+=("$hint")
           done < <(q '[scanned | select(.base_tag != "") | [.base_tag, .base_pin]] | unique | .[] | @tsv')
+          echo "bump=$bumps" >> "$GITHUB_OUTPUT"
 
           # $n / $i / $m below are jq variables, single quotes intended
           # shellcheck disable=SC2016
@@ -616,3 +645,52 @@ jobs:
             fail=1
           fi
           exit "$fail"
+
+  # Scheduled runs (and a dispatch that asks for it): when the scan found a
+  # newer base build without some of the images' fixable findings, say so
+  # in an issue, as a failed run isn't the message for that (why, and why a
+  # job of its own: image-scan.md, "Bump issue"). One open issue at a time:
+  # a later run comments on it.
+  notify:
+    needs: scan
+    if: >-
+      !cancelled() && (github.event_name == 'schedule' || inputs.notify)
+      && needs.scan.outputs.bump != '' && needs.scan.outputs.bump != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the bump issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ needs.scan.outputs.bump }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Base image: a newer build fixes scan findings"
+          # $o / $u are jq variables, single quotes intended
+          # shellcheck disable=SC2016
+          jq -r --arg o "$OWNER" --arg u "$RUN_URL" '
+            def cell: tostring | gsub("[|\\r\\n]"; " ");
+            "@\($o): the scan found a newer base build that no longer has findings the published images have.",
+            (.[] |
+              "",
+              "`\(.line)` now points to `\(.upstream)`\(if .built == "" then "" else " (built \(.built | split("T")[0]))" end)\(if .release then ", another release than the pinned `\(.pinned | split(":")[-1])`" else ", a rebuild of the pinned `\(.pinned | split(":")[-1])`" end). Fixable findings of the images that this build does not have:",
+              "",
+              "| Severity | Vulnerability | Package | Installed | Fixed in |",
+              "| --- | --- | --- | --- | --- |",
+              (.fixed[] | "| \(.severity | cell) | \(.id | cell) | \(.name | cell) | \(.version | cell) | \(.fixed_in | cell) |")),
+            "",
+            "To do: merge the Dependabot PR for it if there is one, else bump tag and digest in every `images/*/Dockerfile` (`.github/dependabot.md`). Then close this issue.",
+            "",
+            "Scan run: \($u)"' <<<"$BUMP" > body.md
+          cat body.md
+          number=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --limit 200 --json number,title \
+            | jq -r --arg t "$title" '[.[] | select(.title == $t)][0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" -R "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body-file body.md
+          fi

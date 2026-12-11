@@ -81,8 +81,46 @@ CVEs fixed in nginx 1.30.9 (`nginx 1.30.8-r1`, fixed in `1.30.9-r0`), all
 six as Medium and fixable: findings the scan lists under "Other fixable"
 without failing; the 1.30.9 base had none of them. The scan
 didn't stand in for the bump Dependabot held back that week
-(`.github/dependabot.md`, "Base images: tag form and cooldown"); the
-"pin behind" warning below is the check for that.
+(`.github/dependabot.md`, "Base images: tag form and cooldown"). The
+vendor's scores (F5 as CNA, CVSS 4.0; no other score in the DB) rated
+that batch at 4.8 to 6.9, the one before (1.30.7, 2026-11-18) at 9.2 for
+five and 8.7 for one of its nine: that one would have failed the gate.
+What answers a batch below the gate is the bump issue:
+
+## Bump issue (`notify`)
+
+A trial since 2026-12-12 (owner: "something to be tried out"). When an
+image has a fixable finding of any severity and its base's line has a
+newer build than the Dockerfiles pin, the scan scans that build too
+(as it does for a failing gate, "When it fails"). If the build no longer
+has some of the images' fixable findings (same vulnerability and package,
+at any version), the base hint says so, and on a scheduled run the
+`notify` job opens an issue titled "Base image: a newer build fixes scan
+findings": the findings, the line tag and digest, what to do, the run. It
+mentions the repository owner. While such an issue is open, a later run
+comments on it; nothing closes it but a person.
+
+- **Why an issue, not a failed run**: the run fails for what must not
+  stay (the gate). A Medium that a bump would remove is something to do,
+  not something broken, and a failure as the message would teach merging
+  over red runs. An issue is the one other thing a workflow can do that
+  reaches GitHub's notifications: warnings, annotations and summaries
+  notify nobody. Who gets it: whoever watches the repository's issues,
+  and the mentioned owner (seen working: the test run noted in the PR
+  that added this).
+- **Why only when a bump removes something**: a fixable finding that no
+  base image carries the fix for can't be acted on (the OpenSSL case in
+  "When it fails"); an issue for it every week would be noise. So no pin
+  behind, or nothing removed, means no issue, whatever the findings are.
+- **Scheduled runs only**: PR and dispatch runs scan and hint the same
+  way but open no issue, so bumping piece by piece is never answered with
+  one. To try it by hand: `gh workflow run image-scan.yml -f notify=true`.
+- **A job of its own**: it needs `issues: write`, which the job that runs
+  the scanner container shouldn't have. It gets the scan's result as a
+  job output and runs `gh` with the workflow token; no checkout.
+- **To watch**: whether the issue arrives as a notification, whether it
+  comes when a PR is already open anyway (then it only repeats it), and
+  whether closing by hand is a chore. Going back is removing the job.
 
 ## Base age (`base-age`)
 
