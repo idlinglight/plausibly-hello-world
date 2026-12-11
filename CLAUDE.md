@@ -531,6 +531,12 @@ rebuilds an image, and no comment needs a rebuild to stay true.
   CVE: it can mean upstream publishes under a new name. So is a pin that
   isn't the line's newest build once that build is over 3 days old: no
   bump was proposed or merged (`image-scan.md`, "Base age").
+  Below the gate (a trial since 2026-12-12): when a newer base build no
+  longer has fixable findings the images have, at any severity, and is
+  at least a day old, the
+  scheduled scan stays green and opens an issue that mentions the owner
+  ("Base image: a newer build fixes scan findings"; `image-scan.md`,
+  "Bump issue").
 - **Ignore rules** live in `tool-images/grype/grype.yaml`: each pinned
   to vulnerability + package + exact installed version (so it stops matching
   on its own), with a short `reason`; the analysis, sources and the owner's
