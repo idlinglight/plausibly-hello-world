@@ -98,7 +98,15 @@ at any version), the base hint says so, and on a scheduled run the
 `notify` job opens an issue titled "Base image: a newer build fixes scan
 findings": the findings, the line tag and digest, what to do, the run. It
 mentions the repository owner. While such an issue is open, a later run
-comments on it; nothing closes it but a person.
+comments on it (only on one the workflow's bot account opened: the
+repository is public, and the title alone could be anybody's issue);
+nothing closes it but a person. No issue for a base whose images fail the
+gate: that run fails, its hint has both results. And none for a build
+under `BASE_BUMP_MIN_DAYS` (1) old or of unknown age: the issue says
+"bump by hand", which must not ask for a pin younger than the policy's
+minimum (CLAUDE.md, "Supply-chain policy"; the age is the build's, a
+little older than the push Dependabot counts from). The hint then says
+to wait, and the next scheduled scan opens the issue if no bump came.
 
 - **Why an issue, not a failed run**: the run fails for what must not
   stay (the gate). A Medium that a bump would remove is something to do,

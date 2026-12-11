@@ -34,6 +34,10 @@ env:
   # that build is older than this many days is flagged by base-age (a
   # warning).
   BASE_BEHIND_DAYS: 3
+  # A newer base build younger than this many days is not yet named as
+  # something to bump to (hint and bump issue): the minimum age of a base
+  # pin.
+  BASE_BUMP_MIN_DAYS: 1
 
 jobs:
   # Pull requests: the pinned scanner (its release and the pinned digest's
@@ -498,7 +502,9 @@ jobs:
           # vulnerability and package, at any version) and how many others.
           # bumps: per base whose newer build was scanned and no longer has
           # some of these images' fixable findings (any severity), those
-          # findings: the step's output `bump`, for the notify job.
+          # findings: the step's output `bump`, for the notify job. Not for
+          # a base whose images fail the gate (the failed run says it), nor
+          # for a build younger than BASE_BUMP_MIN_DAYS or of unknown age.
           hints=()
           bumps='[]'
           while IFS=$'\t' read -r base_tag base_pin; do
@@ -534,12 +540,16 @@ jobs:
                     | sort_by((.severity | rank), .name, .id)
                   end' "$s/all.json")
               nfixed=$(jq length <<<"$fixed")
-              if [ "$nfixed" -gt 0 ]; then
+              ripe=false
+              if [ -n "$age" ] && [ "$age" -ge "$BASE_BUMP_MIN_DAYS" ]; then ripe=true; fi
+              if [ "$g" -eq 0 ] && [ "$nfixed" -gt 0 ] && [ "$ripe" = true ]; then
                 bumps=$(jq -c --arg l "$line" --arg t "$base_tag" --arg u "$upstream" --arg b "$built" --argjson r "$release" --argjson f "$fixed" \
                   '. + [{line: $l, pinned: $t, upstream: $u, built: $b, release: $r, fixed: $f}]' <<<"$bumps")
               fi
-              if [ "$g" -eq 0 ] && [ "$nfixed" -gt 0 ]; then
+              if [ "$g" -eq 0 ] && [ "$nfixed" -gt 0 ] && [ "$ripe" = true ]; then
                 hint+=", which no longer has $nfixed of these images' fixable $(plural "$nfixed" finding) (below HIGH) — merge Dependabot's bump or bump by hand"
+              elif [ "$g" -eq 0 ] && [ "$nfixed" -gt 0 ]; then
+                hint+=", which no longer has $nfixed of these images' fixable $(plural "$nfixed" finding) (below HIGH) — too new to pin yet (under $BASE_BUMP_MIN_DAYS d, or of unknown age): wait for Dependabot's bump (after its cooldown)"
               elif [ "$g" -eq 0 ]; then
                 hint+=" — expect a Dependabot bump (after its cooldown)"
               elif [ "$check" != scanned ]; then
@@ -552,6 +562,9 @@ jobs:
                 hint+=", which still has $left of the $g fixable HIGH/CRITICAL $(plural "$g" finding)"
                 if [ "$own" -gt 0 ]; then hint+=" and $own of its own"; fi
                 hint+=" — a bump alone would not pass the scan"
+              fi
+              if [ "$g" -gt 0 ] && [ "$nfixed" -gt 0 ]; then
+                hint+=" (of all fixable findings, at any severity, it no longer has $nfixed)"
               fi
             fi
             if [ "$stale" = true ]; then
@@ -650,7 +663,8 @@ jobs:
   # newer base build without some of the images' fixable findings, say so
   # in an issue, as a failed run isn't the message for that (why, and why a
   # job of its own: image-scan.md, "Bump issue"). One open issue at a time:
-  # a later run comments on it.
+  # a later run comments on it. Only an issue this workflow's bot account
+  # opened counts as that one: the title alone could be anybody's.
   notify:
     needs: scan
     if: >-
@@ -687,8 +701,8 @@ jobs:
             "",
             "Scan run: \($u)"' <<<"$BUMP" > body.md
           cat body.md
-          number=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --limit 200 --json number,title \
-            | jq -r --arg t "$title" '[.[] | select(.title == $t)][0].number // empty')
+          number=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --limit 200 --json number,title,author \
+            | jq -r --arg t "$title" '[.[] | select(.title == $t and ((.author.login // "") | test("^(app/)?github-actions(\\[bot\\])?$")))][0].number // empty')
           if [ -n "$number" ]; then
             gh issue comment "$number" -R "$GITHUB_REPOSITORY" --body-file body.md
           else

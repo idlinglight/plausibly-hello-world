@@ -532,7 +532,8 @@ rebuilds an image, and no comment needs a rebuild to stay true.
   isn't the line's newest build once that build is over 3 days old: no
   bump was proposed or merged (`image-scan.md`, "Base age").
   Below the gate (a trial since 2026-12-12): when a newer base build no
-  longer has fixable findings the images have, at any severity, the
+  longer has fixable findings the images have, at any severity, and is
+  at least a day old, the
   scheduled scan stays green and opens an issue that mentions the owner
   ("Base image: a newer build fixes scan findings"; `image-scan.md`,
   "Bump issue").
