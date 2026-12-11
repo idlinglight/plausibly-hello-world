@@ -49,8 +49,11 @@ tool-images/          pin holders for images CI runs from run: steps, never
 Every image under `images/` must satisfy this — CI lints and smoke-tests it,
 and deployments can rely on it without per-image knowledge:
 
-- **Base**: `nginx/nginx-unprivileged:<stable>-alpine-slim`, digest-pinned
-  (`tag@sha256:<index digest>`). Stable channel only (even minor, e.g. 1.30).
+- **Base**: `nginx/nginx-unprivileged:<x.y.z>-alpine-slim`, pinned by full
+  version and digest (`1.30.9-alpine-slim@sha256:<index digest>`; the
+  patch number is required, a line tag like `1.30-alpine-slim` is
+  rejected: `.github/dependabot.md`, "Base images: tag form and
+  cooldown"). Stable channel only (even minor, e.g. 1.30).
   Docker Hub's `nginxinc/nginx-unprivileged` (the same images) is archived:
   its last push was on 2026-10-19, after which upstream moved to `nginx/`.
 - **Runtime**: uid **101** (non-root), listens on **8080** (IPv4), works with a
@@ -515,15 +518,19 @@ rebuilds an image, and no comment needs a rebuild to stay true.
 - **Weekly scan** (Friday evening, after Dependabot's run): Grype as a
   digest-pinned container, one job for all images (a finding is listed
   once, with its images), fails on **fixable** HIGH/CRITICAL. If its summary
-  says the upstream tag still points at the pinned digest, the fix waits on
-  upstream rebuilding — a digest bump can't help yet, and `RUN` is not allowed.
-  If upstream has a newer digest, a failing scan scans that base too and
+  says the line's tag upstream (`1.30-alpine-slim` for a pinned
+  `1.30.9-alpine-slim`) still points at the pinned digest, the fix waits on
+  upstream rebuilding — a bump can't help yet, and `RUN` is not allowed.
+  If upstream has a newer digest (a rebuild or a newer release), a failing
+  scan scans that base too and
   says whether a bump would fix the findings: "fixable" only means the
   distro has a fixed package, not that any base image carries it
   (`image-scan.md`, "When it fails").
-  The hint gives the upstream build's date. A base tag whose upstream build
-  is over 14 days old is a warning in every run, with or without a CVE: it
-  can mean upstream publishes under a new name (`image-scan.md`, "Base age").
+  The hint gives the upstream build's date. A line whose newest upstream
+  build is over 14 days old is a warning in every run, with or without a
+  CVE: it can mean upstream publishes under a new name. So is a pin that
+  isn't the line's newest build once that build is over 3 days old: no
+  bump was proposed or merged (`image-scan.md`, "Base age").
 - **Ignore rules** live in `tool-images/grype/grype.yaml`: each pinned
   to vulnerability + package + exact installed version (so it stops matching
   on its own), with a short `reason`; the analysis, sources and the owner's
@@ -545,15 +552,20 @@ rebuilds an image, and no comment needs a rebuild to stay true.
 
 ## Supply-chain policy
 
-- Anything newly pinned (actions, base images, tool images) must have been
-  published **≥ 3 days** ago — same rule as Dependabot's cooldown. Dependabot
+- Anything newly pinned must have been published a minimum time ago, the
+  same as Dependabot's cooldown for it: actions and tool images **≥ 3
+  days**, base images **≥ 1 day** (owner, 2026-12-11: with 3 days the security
+  release nginx 1.30.9 would have come eight days late, and a bad push of
+  an image with that many users is expected to be noticed within hours;
+  `.github/dependabot.md`, "Base images: tag form and cooldown"). Dependabot
   has no cooldown for images on ghcr.io (the grype pin), so image-scan's
   `scanner-age` job checks the scanner's release and digest build dates on
   every PR that changes the scanner pin or the scan.
 - Actions are SHA-pinned with a `# vX.Y.Z` comment; images digest-pinned.
 - Dependabot version updates: base images on **weekdays at 16:05
   Europe/Vienna** (a trial since 2026-11-13), tool-image pins and actions
-  weekly, **Friday 19:00**; 3-day cooldown for every ecosystem.
+  weekly, **Friday 19:00**; cooldown 1 day for base images, 3 days for
+  the rest.
   Per-dependency rules: `.github/dependabot.yml`; what is off and why, the
   trial, review notes per bump kind: `.github/dependabot.md`.
 - Dependabot alerts and security-update PRs are deliberately off

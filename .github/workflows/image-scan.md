@@ -38,8 +38,8 @@ CVE scan of every published image. Editing this file triggers nothing; see
 
 ## When it fails
 
-Merge the pending Dependabot digest bump, else bump the digest by hand. If
-the summary says the upstream tag still points at the pinned digest, the
+Merge the pending Dependabot base bump, else bump tag and digest by hand. If
+the summary says the line's tag upstream still points at the pinned digest, the
 fix waits on upstream rebuilding: a digest bump can't help yet, and `RUN apk
 upgrade` isn't allowed (COPY-only). The hint gives that build's date and
 age. If it adds "No upstream build for over N days", see "Base age" below
@@ -61,8 +61,9 @@ since 2026-11-18, while `alpine:3.24` (built 2026-11-05) still had
 3.5.9-r0 on 2026-12-03. So an OpenSSL fix can come with upstream's next
 build after it reaches the repository.
 
-So when the gate fails and a base tag has a newer digest upstream than the
-Dockerfiles pin, the scan pulls that digest (linux/amd64) and scans it
+So when the gate fails and a base's line has a newer digest upstream than
+the Dockerfiles pin (a rebuild of the pinned release or a newer release:
+"Base age"), the scan pulls that digest (linux/amd64) and scans it
 too, with the same rules. The hint then says whether that base would pass
 the gate: it has no fixable HIGH/CRITICAL finding (merge the bump), still
 has all of the images' ones (a bump wouldn't help), or has some of them or
@@ -73,17 +74,46 @@ pulled or scanned, the hint says it wasn't scanned: check by hand before
 bumping, `docker run --rm --entrypoint apk <base>@<digest> info -v` lists
 its packages. Without a failing gate the newer digest isn't looked at.
 
+**What the gate doesn't catch**: a security release whose findings are
+rated below HIGH. Checked on 2026-12-11 with the pinned grype (v0.122.1,
+DB of that day) on the two bases: the 1.30.8 build then pinned had the six
+CVEs fixed in nginx 1.30.9 (`nginx 1.30.8-r1`, fixed in `1.30.9-r0`), all
+six as Medium and fixable: findings the scan lists under "Other fixable"
+without failing; the 1.30.9 base had none of them. The scan
+didn't stand in for the bump Dependabot held back that week
+(`.github/dependabot.md`, "Base images: tag form and cooldown"); the
+"pin behind" warning below is the check for that.
+
 ## Base age (`base-age`)
 
 On every run, this job reads the base tags from `images/*/Dockerfile`. For
-each tag, it looks up the digest the tag points to upstream now and that
-build's date (the linux/amd64 config's `created`). It shows them in a
-summary table (one row per tag: how many images pin it, and how many of
-those are on the current digest). It passes the result to the scan for
-its base hint. A build older than `BASE_STALE_DAYS` (14) is a
-warning, both here and in the scan's hint. So is a tag that doesn't
-resolve. The job never fails the run, and the scan runs whatever its
-result. Without the lookup, the hint says "could not resolve".
+each, it looks up the newest build of its line upstream: the digest of
+the line tag (the pinned tag without its patch number,
+`1.30.9-alpine-slim` → `1.30-alpine-slim`) and that build's date (the
+linux/amd64 config's `created`). It shows them in a
+summary table (one row per pinned tag: how many images pin it, and how
+many of those are on that build; "another release than the pinned tag"
+when the line has moved on from the pinned release). It passes the result
+to the scan for its base hint. A build older than `BASE_STALE_DAYS` (14)
+is a warning, both here and in the scan's hint. So is a tag that doesn't
+resolve, and a pin that is behind (below). The job never fails the run,
+and the scan runs whatever its result. Without the lookup, the hint says
+"could not resolve".
+
+**Why the line tag** (since 2026-12-11): the Dockerfiles pin a full
+version. Once upstream releases the next one, the pinned version's tag
+stops moving, and a comparison with that tag alone would say "still the
+pinned digest: wait" while the fix is one tag further.
+
+**Pin behind** (`BASE_BEHIND_DAYS`, 3): a warning when a Dockerfile
+doesn't pin the line's newest build and that build is over 3 days old.
+By then a Dependabot PR should have come and been merged (its schedule
+and cooldown: `.github/dependabot.md`); without one, the pin may be
+starving, which nothing else reports (same note, "Base images: tag form
+and cooldown"). Seen from the Friday scan: a Monday rebuild that isn't
+pinned is flagged, a Wednesday release not yet. First seen in the week of
+2026-12-07, before this check existed: nginx 1.30.9 was held back by the
+cooldown with a green Dependabot run on every day.
 
 **Why**: a base can stop getting updates without anything breaking.
 Upstream (GitHub `nginx/docker-nginx-unprivileged`) moved its Docker Hub
@@ -95,8 +125,8 @@ to bump, and the scan's hint kept saying "still the pinned digest", i.e.
 although the fix was most likely already available under the new name) and
 on 2026-11-06 (musl). We switched on 2026-11-07 (#26).
 
-**Why 14 days**: upstream rebuilt its images every Monday at 00:00 UTC as
-of 2026-11. At the Friday scan, a current tag is about 4 days old, 11 after
+**Why 14 days**: upstream rebuilt its images every Monday at about 00:00
+to 01:00 UTC as of 2026-12. At the Friday scan, a current tag is about 4 days old, 11 after
 one missed build, and 18 after two. 14 tolerates one missed build. With
 this check, the archived tag would have been flagged at the 2026-11-06 scan
 (18 days), not yet at 2026-10-30 (11).

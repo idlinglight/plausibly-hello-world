@@ -9,17 +9,20 @@ updates:
       interval: daily
       time: "16:05"
       timezone: Europe/Vienna
+    # Counted from the tag's last push, in whole days (why 1 here and 3
+    # in the other entries: dependabot.md, "Cooldown").
     cooldown:
-      default-days: 3
+      default-days: 1
     groups:
-      # One PR per dependency across ALL folders: a base-digest bump for
+      # One PR per dependency across ALL folders: a base bump for
       # N image folders arrives as one PR (and one review).
       docker:
         group-by: dependency-name
     ignore:
       # nginx: stay on the stable (even-minor) channel — 1.30 → 1.31 is a
       # mainline switch, and 1.30 → 1.32 (next stable line) is also
-      # deliberate. Digest bumps within 1.30-alpine-slim still arrive.
+      # deliberate. Patch releases within the line (a tag change) and
+      # rebuilds of the pinned tag (a digest change) still arrive.
       - dependency-name: nginx/nginx-unprivileged
         update-types:
           - version-update:semver-major
