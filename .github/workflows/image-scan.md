@@ -106,8 +106,8 @@ comments on it; nothing closes it but a person.
   over red runs. An issue is the one other thing a workflow can do that
   reaches GitHub's notifications: warnings, annotations and summaries
   notify nobody. Who gets it: whoever watches the repository's issues,
-  and the mentioned owner (seen working: the test run noted in the PR
-  that added this).
+  and the mentioned owner. The first one was a test: #49 (2026-12-12,
+  from a branch with the pins put back on the 1.30.8 build).
 - **Why only when a bump removes something**: a fixable finding that no
   base image carries the fix for can't be acted on (the OpenSSL case in
   "When it fails"); an issue for it every week would be noise. So no pin
