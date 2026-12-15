@@ -1,7 +1,7 @@
 # Build context: this folder. Image contract (base, COPY-only, runtime,
 # endpoints): CLAUDE.md "Image contract". The base is pinned by its index
 # digest (all platforms); the tag beside it names the nginx release.
-FROM nginx/nginx-unprivileged:1.30.9-alpine-slim@sha256:169b069632fc542f6cee7a4bc7df2c50c27364faa26df14a0fbff44ea2092607
+FROM nginx/nginx-unprivileged:1.30.9-alpine-slim@sha256:2f4941bde3c236817a85477f838e0a327cca4f221a20d01bcd49d5b34153636f
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
